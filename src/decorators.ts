@@ -6,6 +6,7 @@ import {
 import type { Request } from 'express';
 import { AUTH_GUARD_ERROR_CODES, AuthGuardError } from './auth-guard-error';
 import { Principal } from './principal';
+import { getRequest } from './request-context';
 
 /**
  * Mark a route (or a whole controller) as public — bypasses
@@ -27,7 +28,8 @@ export const Scopes = (...scopes: string[]): MethodDecorator =>
   SetMetadata(SCOPES_KEY, scopes);
 
 /**
- * Extract the authenticated principal from the request.
+ * Extract the authenticated principal from the request — in a
+ * controller method or a GraphQL resolver.
  *
  * `JwtAuthGuard` populates `req.user` after verifying the Bearer
  * token; this decorator just plucks it out. If no principal is
@@ -36,7 +38,7 @@ export const Scopes = (...scopes: string[]): MethodDecorator =>
  */
 export const CurrentPrincipal = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): Principal => {
-    const req = ctx.switchToHttp().getRequest<Request>();
+    const req = getRequest(ctx);
     const principal = (req as Request & { user?: Principal }).user;
     if (!principal) {
       throw new AuthGuardError(

@@ -117,6 +117,50 @@ The filter is a catch-all: if your app registers its own exception filters
 for other error classes, make sure they are dispatched first (import your
 error-handling module before `AuthGuardModule`).
 
+## GraphQL
+
+`JwtAuthGuard`, `ScopesGuard` and `@CurrentPrincipal()` work on GraphQL
+resolvers as well as HTTP controllers. The guards read the request from
+the GraphQL context's `req`, so put it there when configuring the
+GraphQL module:
+
+```ts
+GraphQLModule.forRoot<ApolloDriverConfig>({
+  driver: ApolloDriver,
+  autoSchemaFile: true,
+  context: ({ req }) => ({ req }), // required by the guards
+});
+```
+
+```ts
+@Resolver()
+export class ContentResolver {
+  @Query(() => [Article])
+  articles(@CurrentPrincipal() principal: Principal) { ... }
+
+  @Mutation(() => Article)
+  @Scopes('content:write')
+  createArticle(...) { ... }
+}
+```
+
+A context without `req` is reported as a configuration error (a 500), not
+as a bad token. The package does not depend on `@nestjs/graphql`.
+
+On GraphQL, auth failures surface as GraphQL errors rather than HTTP
+responses: `GlobalAuthExceptionFilter` leaves non-HTTP errors to the
+GraphQL layer, and `AuthGuardError` carries `extensions`, which
+graphql-js copies onto the error:
+
+```json
+{
+  "errors": [{
+    "message": "JWT verification failed",
+    "extensions": { "code": "authorization.token.invalid", "status": 401 }
+  }]
+}
+```
+
 ## Extending: principal providers
 
 `JwtAuthGuard` depends only on the `PrincipalProvider` interface (bound to
