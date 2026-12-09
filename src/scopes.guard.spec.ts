@@ -25,9 +25,24 @@ function buildContext(
 ): ExecutionContext {
   const request = { user: principal } as unknown as Request;
   return {
+    getType: () => 'http',
     getHandler: () => handler,
     getClass: () => TestController,
     switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+}
+
+function buildGqlContext(
+  principal: Principal | undefined,
+  handler: unknown,
+): ExecutionContext {
+  const request = { user: principal } as unknown as Request;
+  const args = [{}, {}, { req: request }, {}];
+  return {
+    getType: () => 'graphql',
+    getHandler: () => handler,
+    getClass: () => TestController,
+    getArgByIndex: (i: number) => args[i],
   } as unknown as ExecutionContext;
 }
 
@@ -77,6 +92,27 @@ describe('ScopesGuard', () => {
     );
 
     expect(guard.canActivate(context)).toBe(true);
+  });
+
+  it('enforces @Scopes() on GraphQL resolvers', () => {
+    expect(
+      guard.canActivate(
+        buildGqlContext(principalWith(['content:write']), handler('write')),
+      ),
+    ).toBe(true);
+    let thrown: unknown;
+    try {
+      guard.canActivate(
+        buildGqlContext(principalWith(['content:read']), handler('write')),
+      );
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toMatchObject({
+      code: AUTH_GUARD_ERROR_CODES.SCOPE_MISSING,
+      status: 403,
+      extensions: { code: AUTH_GUARD_ERROR_CODES.SCOPE_MISSING, status: 403 },
+    });
   });
 
   it('fails when no principal is attached (guard ordering broken)', () => {

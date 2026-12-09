@@ -19,6 +19,7 @@ export {
   SCOPES_KEY,
 } from './decorators';
 export { JwtAuthGuard } from './jwt-auth.guard';
+export { getRequest } from './request-context';
 export { ScopesGuard } from './scopes.guard';
 export {
   JwksPrincipalProvider,

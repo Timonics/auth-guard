@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { AUTH_GUARD_ERROR_CODES, AuthGuardError } from './auth-guard-error';
 import { SCOPES_KEY } from './decorators';
 import { Principal } from './principal';
+import { getRequest } from './request-context';
 
 /**
  * Global authorization guard — runs AFTER JwtAuthGuard (registration
@@ -12,7 +13,7 @@ import { Principal } from './principal';
  * Reads the `@Scopes()` metadata: the principal needs ANY of the
  * listed scopes. No metadata → pass. Missing principal (should not
  * happen with the global guards) → 401. Insufficient scope → 403
- * `authorization.scope.missing`.
+ * `authorization.scope.missing`. HTTP and GraphQL alike.
  */
 @Injectable()
 export class ScopesGuard implements CanActivate {
@@ -27,7 +28,7 @@ export class ScopesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<Request>();
+    const request = getRequest(context);
     const principal = (request as Request & { user?: Principal }).user;
     if (!principal) {
       throw new AuthGuardError(

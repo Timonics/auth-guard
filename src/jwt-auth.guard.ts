@@ -10,10 +10,13 @@ import type { Request } from 'express';
 import { AUTH_GUARD_ERROR_CODES, AuthGuardError } from './auth-guard-error';
 import { PUBLIC_KEY } from './decorators';
 import { Principal, PrincipalProvider } from './principal';
+import { getRequest } from './request-context';
 
 /**
  * Global authentication guard. Resolves the request's principal via
  * the configured `PrincipalProvider` and attaches it to `req.user`.
+ * Works for HTTP controllers and GraphQL resolvers alike (see
+ * `getRequest`).
  *
  * Behavior:
  *
@@ -44,7 +47,7 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<Request>();
+    const request = getRequest(context);
     let principal: Principal;
     try {
       principal = await this.principalProvider.resolvePrincipal(request);

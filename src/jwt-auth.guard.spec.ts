@@ -64,9 +64,29 @@ function buildContext(
 ): { context: ExecutionContext; request: Request } {
   const request = { headers } as unknown as Request;
   const context = {
+    getType: () => 'http',
     getHandler: () => handler,
     getClass: () => TestController,
     switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+  return { context, request };
+}
+
+/** A GraphQL resolver context: args are [root, args, { req }, info]. */
+function buildGqlContext(
+  headers: Record<string, string>,
+  handler: unknown,
+): { context: ExecutionContext; request: Request } {
+  const request = { headers } as unknown as Request;
+  const args = [{}, {}, { req: request }, {}];
+  const context = {
+    getType: () => 'graphql',
+    getHandler: () => handler,
+    getClass: () => TestController,
+    getArgByIndex: (i: number) => args[i],
+    switchToHttp: () => {
+      throw new Error('switchToHttp must not be used for GraphQL');
+    },
   } as unknown as ExecutionContext;
   return { context, request };
 }
@@ -173,6 +193,52 @@ describe('JwtAuthGuard', () => {
       status: 401,
     });
     expect(mockJwtVerify).not.toHaveBeenCalled();
+  });
+
+  describe('GraphQL resolvers', () => {
+    it('attaches the principal to the GraphQL context request', async () => {
+      mockJwtVerify.mockResolvedValue(VERIFY_RESULT);
+      const { context, request } = buildGqlContext(
+        { authorization: `Bearer ${TOKEN}` },
+        handler('restricted'),
+      );
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      const principal = (request as Request & { user: { orgId: string } }).user;
+      expect(principal.orgId).toBe(CLAIMS.org);
+    });
+
+    it('rejects a missing token with 401 and GraphQL error extensions', async () => {
+      const { context } = buildGqlContext({}, handler('restricted'));
+
+      await expect(guard.canActivate(context)).rejects.toMatchObject({
+        code: AUTH_GUARD_ERROR_CODES.TOKEN_INVALID,
+        status: 401,
+        extensions: { code: AUTH_GUARD_ERROR_CODES.TOKEN_INVALID, status: 401 },
+      });
+    });
+
+    it('allows @Public() resolvers without any token', async () => {
+      const { context } = buildGqlContext({}, handler('open'));
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+    });
+
+    it('fails loudly (not 401) when the GraphQL context carries no req', async () => {
+      const context = {
+        getType: () => 'graphql',
+        getHandler: () => handler('restricted'),
+        getClass: () => TestController,
+        getArgByIndex: () => ({}),
+      } as unknown as ExecutionContext;
+
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        /GraphQL context has no `req`/,
+      );
+      await expect(guard.canActivate(context)).rejects.not.toBeInstanceOf(
+        AuthGuardError,
+      );
+    });
   });
 
   it('allows @Public() routes without any token', async () => {
